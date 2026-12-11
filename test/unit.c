@@ -342,11 +342,101 @@ static void test_mutation(void)
     CHECK(1);
 }
 
+/* ---------------------------------------------------------------------------------------------- discovery, Radicale 3.5.4 */
+/* The answers of a Radicale 3.5.4 (HTTP/1.0, closes after each answer, default namespace xmlns="DAV:", `<x />` with a space,
+ * 404 propstats for the properties it does not have), captured from a real server: well-known -> 301, /, /alice/ depth 0,
+ * /alice/ depth 1. Each request is answered on a new connection. */
+#define R_HEAD(len) "HTTP/1.0 207 Multi-Status\r\nDate: Tue, 10 Nov 2026 02:15:56 GMT\r\nServer: WSGIServer/0.2 CPython/3.12.10\r\n" \
+    "DAV: 1, 2, 3, calendar-access, addressbook, extended-mkcol\r\nContent-Type: text/xml; charset=utf-8\r\nContent-Length: " #len "\r\n\r\n"
+#define R_OPEN "<?xml version='1.0' encoding='utf-8'?>\n<multistatus xmlns=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\" xmlns:CR=\"urn:ietf:params:xml:ns:carddav\">"
+#define R_PRINC "<current-user-principal><href>/alice/</href></current-user-principal>"
+static const char *const radicale[] = {
+    "HTTP/1.0 301 Moved Permanently\r\nDate: Tue, 10 Nov 2026 02:15:57 GMT\r\nServer: WSGIServer/0.2 CPython/3.12.10\r\nLocation: /\r\n"
+    "Content-Type: text/plain; charset=utf-8\r\nContent-Length: 15\r\n\r\nRedirected to /",
+    R_HEAD(512) R_OPEN "<response><href>/</href><propstat><prop>" R_PRINC "<resourcetype><collection /></resourcetype></prop>"
+    "<status>HTTP/1.1 200 OK</status></propstat><propstat><prop><displayname /><CR:addressbook-home-set /><C:calendar-home-set />"
+    "</prop><status>HTTP/1.1 404 Not Found</status></propstat></response></multistatus>",
+    R_HEAD(615) R_OPEN "<response><href>/alice/</href><propstat><prop>" R_PRINC "<resourcetype><principal /><collection /></resourcetype>"
+    "<CR:addressbook-home-set><href>/alice/</href></CR:addressbook-home-set><C:calendar-home-set><href>/alice/</href></C:calendar-home-set>"
+    "</prop><status>HTTP/1.1 200 OK</status></propstat><propstat><prop><displayname /></prop><status>HTTP/1.1 404 Not Found</status>"
+    "</propstat></response></multistatus>",
+    R_HEAD(1419) R_OPEN "<response><href>/alice/</href><propstat><prop>" R_PRINC "<resourcetype><principal /><collection /></resourcetype>"
+    "<CR:addressbook-home-set><href>/alice/</href></CR:addressbook-home-set><C:calendar-home-set><href>/alice/</href></C:calendar-home-set>"
+    "</prop><status>HTTP/1.1 200 OK</status></propstat><propstat><prop><displayname /></prop><status>HTTP/1.1 404 Not Found</status>"
+    "</propstat></response>"
+    "<response><href>/alice/calendar/</href><propstat><prop>" R_PRINC "<resourcetype><C:calendar /><collection /></resourcetype>"
+    "<displayname>Calendar</displayname></prop><status>HTTP/1.1 200 OK</status></propstat><propstat><prop><CR:addressbook-home-set />"
+    "<C:calendar-home-set /></prop><status>HTTP/1.1 404 Not Found</status></propstat></response>"
+    "<response><href>/alice/contacts/</href><propstat><prop>" R_PRINC "<resourcetype><CR:addressbook /><collection /></resourcetype>"
+    "<displayname>Contacts</displayname></prop><status>HTTP/1.1 200 OK</status></propstat><propstat><prop><CR:addressbook-home-set />"
+    "<C:calendar-home-set /></prop><status>HTTP/1.1 404 Not Found</status></propstat></response></multistatus>",
+};
+
+typedef struct { int idx, opens; size_t pos, chunk; } seqnet;
+static int s_open(void *ctx, const char *h, unsigned p, int t)
+{
+    seqnet *s = (seqnet *)ctx; (void)h; (void)p; (void)t;
+    s->idx = s->opens++; s->pos = 0;
+    return s->idx < 4 ? 0 : -1;
+}
+static int s_send(void *ctx, const void *p, size_t n) { (void)ctx; (void)p; return (int)n; }
+static int s_recv(void *ctx, void *p, size_t n)
+{
+    seqnet *s = (seqnet *)ctx;
+    size_t len, k;
+    if (s->idx < 0 || s->idx > 3) return -1;
+    len = strlen(radicale[s->idx]);
+    k = len - s->pos;
+    if (k > s->chunk) k = s->chunk;
+    if (k > n) k = n;
+    memcpy(p, radicale[s->idx] + s->pos, k);
+    s->pos += k;
+    return (int)k;
+}
+static void s_close(void *ctx) { (void)ctx; }
+
+typedef struct { char href[PHEDAV_HREF_MAX], name[PHEDAV_NAME_MAX]; int n; } seen;
+static int seen_cb(void *ctx, const phedav_collection *col)
+{
+    seen *s = (seen *)ctx;
+    snprintf(s->href, sizeof s->href, "%s", col->href);
+    snprintf(s->name, sizeof s->name, "%s", col->name);
+    s->n++;
+    return 0;
+}
+
+static void test_discover_radicale(void)
+{
+    static const size_t chunks[] = { 1, 7, 100, 1400, 100000 };
+    size_t i;
+    int kind;
+    printf("discovery against Radicale 3.5.4 answers\n");
+    for (kind = PHEDAV_CAL; kind <= PHEDAV_CARD; kind++)
+        for (i = 0; i < sizeof chunks / sizeof chunks[0]; i++) {
+            seqnet sn;
+            seen sc;
+            phedav_net net;
+            char home[PHEDAV_HREF_MAX];
+            int r;
+            memset(&sn, 0, sizeof sn); memset(&sc, 0, sizeof sc);
+            sn.chunk = chunks[i];
+            net.ctx = &sn; net.open = s_open; net.send = s_send; net.recv = s_recv; net.close = s_close;
+            phedav_init(&g_c, net, "alice", "pw", g_item, sizeof g_item, g_work, sizeof g_work);
+            r = phedav_discover(&g_c, kind, "http://192.168.2.247:5232/", home, seen_cb, &sc);
+            CHECK(r == 1);
+            CHECK(sc.n == 1);
+            CHECK(!strcmp(sc.href, kind == PHEDAV_CAL ? "/alice/calendar/" : "/alice/contacts/"));
+            CHECK(!strcmp(sc.name, kind == PHEDAV_CAL ? "Calendar" : "Contacts"));
+            CHECK(!strcmp(home, "/alice/"));
+        }
+}
+
 int main(void)
 {
     test_xml();
     test_http();
     test_multistatus();
+    test_discover_radicale();
     test_mutation();
     printf("%d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;

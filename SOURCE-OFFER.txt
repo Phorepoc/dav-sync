@@ -1,0 +1,13 @@
+Phorepoc dav-sync (phedav) -- licence notice and source offer
+
+This package contains phedav, Phorepoc code under the GNU Affero General Public License, version 3 only (AGPL-3.0-only,
+installed with this package as LICENSE.txt), with the additional terms in ADDITIONAL-TERMS.md. It is built together
+with mbedTLS 3.6.7 (https://github.com/Mbed-TLS/mbedtls, Apache-2.0 OR GPL-2.0-or-later; used here under Apache-2.0).
+
+The Corresponding Source of this package is public:
+
+  1. mbedTLS, unmodified: https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2
+     SHA-256 a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6
+  2. Everything else, the build recipes and the mbedTLS configuration (symbian/phedav_mbedtls_cfg.h):
+       https://github.com/Phorepoc/dav-sync   (the release tag of this package)
+     with the toolchain images and build tools in https://github.com/Phorepoc/toolchain and https://github.com/Phorepoc/pdk.

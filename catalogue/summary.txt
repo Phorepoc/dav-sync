@@ -1,0 +1,1 @@
+Syncs contacts and calendar with your own CardDAV and CalDAV server (Radicale, Nextcloud, Stalwart), over TLS

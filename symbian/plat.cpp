@@ -128,10 +128,12 @@ static int raw_send(void *ctx, const void *buf, size_t len)
 	(void)ctx;
 	while (left) {
 		int n;
-		if (wait_fd(g_sock, 1, RECV_TIMEOUT_S) <= 0) return -1;
+		int w = wait_fd(g_sock, 1, RECV_TIMEOUT_S);
+		if (w <= 0) { printf("plat: send wait %d errno %d\n", w, errno); return -1; }
 		n = send(g_sock, p, left > 4096 ? 4096 : left, 0);
 		if (n < 0) {
 			if (errno == EINTR) continue;
+			printf("plat: send errno %d\n", errno);
 			return -1;
 		}
 		p += n;
@@ -144,8 +146,10 @@ static int raw_recv(void *ctx, void *buf, size_t len)
 {
 	int n;
 	(void)ctx;
-	if (wait_fd(g_sock, 0, RECV_TIMEOUT_S) <= 0) return -1;      /* timeout */
+	int w = wait_fd(g_sock, 0, RECV_TIMEOUT_S);
+	if (w <= 0) { printf("plat: recv wait %d errno %d\n", w, errno); return -1; }      /* timeout */
 	n = recv(g_sock, (char *)buf, len, 0);
+	if (n <= 0) printf("plat: recv %d errno %d\n", n, errno);
 	return n < 0 ? -1 : n;
 }
 

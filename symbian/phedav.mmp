@@ -92,6 +92,7 @@ SOURCE			psa_crypto_ffdh.c
 SOURCE			psa_crypto_hash.c
 SOURCE			psa_crypto_mac.c
 SOURCE			psa_crypto_pake.c
+SOURCE			psa_crypto_random.c
 SOURCE			psa_crypto_rsa.c
 SOURCE			psa_crypto_se.c
 SOURCE			psa_crypto_slot_management.c

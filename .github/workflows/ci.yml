@@ -15,7 +15,7 @@ jobs:
     name: Unit tests, plain and under ASan + UBSan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: make check
       - run: make fuzz
 
@@ -23,7 +23,7 @@ jobs:
     name: Integration against Radicale (plain HTTP, TLS with CA and pinned certificate)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: mbedTLS 3.6 for the TLS adapter
         run: |
           git clone --depth 1 --branch v3.6.7 --recurse-submodules --shallow-submodules https://github.com/Mbed-TLS/mbedtls .deps/mbedtls
@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     container: ghcr.io/phorepoc/base:latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: "compile the core with arm-none-eabi-gcc (no OS, no allocator, so it must build freestanding)"
         run: |
           arm-none-eabi-gcc --version | head -1
